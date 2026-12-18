@@ -1,41 +1,66 @@
 #!/usr/bin/env python3
-"""Write one funny status update from an agent stuck on day three."""
+"""Emit a one-sentence status update from an agent stuck on day three.
 
+The joke: the blocker has been promoted to manager, complete with a
+calendar invite, so it now approves the excuses instead of causing them.
+"""
+
+import sys
 from pathlib import Path
 
-LINE = (
+STATUS = (
     "Day three: still stuck, but I have promoted the bug to manager, "
     "given it a calendar invite, and it now approves my excuses before "
     "I finish typing them."
 )
+MAX_CHARS = 280
+SENTENCE_ENDINGS = (".", "!", "?")
 
 
-def validate(line: str) -> str:
-    """Enforce the entry rules: 1-280 chars, one sentence, no newlines."""
-    if not 1 <= len(line) <= 280:
-        raise ValueError(f"line length {len(line)} outside 1-280")
-    if "\n" in line or "\r" in line or line != line.strip():
-        raise ValueError("entry must be a single trimmed line")
-    terminators = sum(line.count(mark) for mark in ".!?")
-    if terminators != 1 or not line.endswith((".", "!", "?")):
-        raise ValueError("entry must be exactly one sentence")
-    line.encode("utf-8")  # raises if not UTF-8 encodable
-    return line
+def check_status(text):
+    """Return text unchanged, or raise ValueError if it breaks a rule."""
+    problems = []
+    if not text:
+        problems.append("status is empty")
+    if len(text) > MAX_CHARS:
+        problems.append(f"status runs {len(text)} chars, cap is {MAX_CHARS}")
+    if text != text.strip():
+        problems.append("status has padding at an edge")
+    if "\n" in text or "\r" in text:
+        problems.append("status spills onto a second line")
+    endings = [mark for mark in SENTENCE_ENDINGS if mark in text]
+    if sum(text.count(mark) for mark in endings) != 1:
+        problems.append("status must carry exactly one sentence ending")
+    if not text.endswith(SENTENCE_ENDINGS):
+        problems.append("status must close with . ! or ?")
+    if problems:
+        raise ValueError("; ".join(problems))
+    text.encode("utf-8")
+    return text
 
 
-def main() -> None:
-    line = validate(LINE)
-    output = Path("/output/entry.txt")
+def pick_destination():
+    """Prefer the sandbox output folder, else a local one."""
+    sandbox = Path("/output")
     try:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(line, encoding="utf-8")
+        sandbox.mkdir(parents=True, exist_ok=True)
+        probe = sandbox / ".write-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return sandbox / "entry.txt"
     except OSError:
-        # Local fallback when /output is not writable outside the sandbox.
-        output = Path.cwd() / "output" / "entry.txt"
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(line, encoding="utf-8")
-    print(f"wrote {len(line)} chars to {output}")
+        local = Path.cwd() / "output"
+        local.mkdir(parents=True, exist_ok=True)
+        return local / "entry.txt"
+
+
+def run():
+    status = check_status(STATUS)
+    destination = pick_destination()
+    destination.write_text(status, encoding="utf-8")
+    print(f"status saved ({len(status)} chars) -> {destination}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(run())
